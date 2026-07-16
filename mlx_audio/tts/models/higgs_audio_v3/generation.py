@@ -144,6 +144,15 @@ def step(
             codes_n = mx.where(tail_mask, mx.array(boc_id, dtype=mx.int32), codes_n)
         state.delay_count += 1
     elif state.eoc_countdown is not None:
+        # Mirror the v2 delayed-codebook sampler: once EOC is emitted on the
+        # first codebook, subsequent delayed rows must be sealed progressively
+        # with EOC on the leading codebooks instead of continuing to sample a
+        # synthetic tail. Otherwise the decoder receives extra non-terminal
+        # frames after semantic stop and produces end-of-utterance artifacts.
+        forced_leading = n - int(state.eoc_countdown)
+        if forced_leading > 0:
+            lead_mask = mx.arange(n, dtype=mx.int32) < forced_leading
+            codes_n = mx.where(lead_mask, mx.array(eoc_id, dtype=mx.int32), codes_n)
         state.eoc_countdown -= 1
         if state.eoc_countdown <= 0:
             state.generation_done = True
@@ -151,7 +160,7 @@ def step(
         if n <= 2:
             state.generation_done = True
         else:
-            state.eoc_countdown = n - 2
+            state.eoc_countdown = n - 1
 
     if not state.generation_done:
         state.last_codes = codes_n

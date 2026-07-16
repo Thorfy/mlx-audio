@@ -484,6 +484,14 @@ class Model(nn.Module):
                     )
                 state.delay_count += 1
             elif state.eoc_countdown is not None:
+                forced_leading = state.num_codebooks - int(state.eoc_countdown)
+                if forced_leading > 0:
+                    lead_mask = codebook_positions < forced_leading
+                    codes = mx.where(
+                        lead_mask,
+                        mx.array(self.config.audio_eoc_token_id, dtype=mx.int32),
+                        codes,
+                    )
                 state.eoc_countdown -= 1
                 if state.eoc_countdown <= 0:
                     state.generation_done = True
@@ -491,7 +499,7 @@ class Model(nn.Module):
                 if state.num_codebooks <= 2:
                     state.generation_done = True
                 else:
-                    state.eoc_countdown = state.num_codebooks - 2
+                    state.eoc_countdown = state.num_codebooks - 1
 
             if not state.generation_done:
                 state.last_codes = codes

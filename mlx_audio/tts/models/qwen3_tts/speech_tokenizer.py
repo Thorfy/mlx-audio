@@ -1110,10 +1110,15 @@ class Qwen3TTSSpeechTokenizer(nn.Module):
         codes = mx.transpose(audio_codes, (0, 2, 1))
         wav = self.decoder.chunked_decode(codes).squeeze(1)
 
-        # Trim based on valid lengths
-        audio_lengths = (audio_codes[..., 0] > 0).sum(
-            axis=1
-        ) * self.decode_upsample_rate
+        # `decode()` receives unpadded sequences in the inference paths that call it.
+        # Deriving length from token values is unsafe because code `0` is a valid codec
+        # value; treating it as padding can cut the utterance early and corrupt the tail.
+        seq_len = int(audio_codes.shape[1])
+        audio_lengths = mx.full(
+            (audio_codes.shape[0],),
+            seq_len * self.decode_upsample_rate,
+            dtype=mx.int32,
+        )
 
         return wav, audio_lengths
 
